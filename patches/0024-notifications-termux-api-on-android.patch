@@ -19,8 +19,8 @@ index 260c026..fd51f8d 100644
  }
  
  impl DesktopNotificationBackend {
-@@ -24,6 +28,10 @@ impl DesktopNotificationBackend {
-                 if supports_osc9(&terminal_info()) {
+@@ -21,6 +25,10 @@ impl DesktopNotificationBackend {
+                 if NotificationCapabilities::detect().osc9 {
                      Self::Osc(OscBackend::new(OscProtocol::Osc9))
                  } else {
 +                    #[cfg(target_os = "android")]
@@ -85,7 +85,7 @@ index 0000000..b661a5c
 +impl TermuxBackend {
 +    /// True when `termux-notification` is executable on PATH and this is a local session.
 +    pub(super) fn is_available() -> bool {
-+        !crate::clipboard_copy::is_ssh_session() && find_executable("termux-notification")
++        !crate::terminal_capabilities::is_ssh_session() && find_executable("termux-notification")
 +    }
 +
 +    pub fn notify(&mut self, message: &str) -> io::Result<()> {

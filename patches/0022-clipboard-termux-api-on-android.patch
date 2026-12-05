@@ -24,9 +24,9 @@ index 284400a..a585dfd 100644
 -        Ok(true)
 -    };
 +    let on = Ok(true);
-     for (platform_default, ssh, wsl, vscode, on_status, auto_status) in [
-         (true, false, false, Other, on, Ok(true)),
-         (false, false, false, Other, on, Ok(false)),
+     for (platform_default, ssh, wsl, owner, on_status, auto_status) in [
+         (true, false, false, Application, on, Ok(true)),
+         (false, false, false, Application, on, Ok(false)),
 diff --git a/codex-rs/tui/src/chatwidget/transcript_export.rs b/codex-rs/tui/src/chatwidget/transcript_export.rs
 index 8c58c46..140a433 100644
 --- a/codex-rs/tui/src/chatwidget/transcript_export.rs
@@ -55,8 +55,8 @@ index 03ce890..ccb881b 100644
      // Decide before propagating setup success or failure: either result could otherwise
      // start a native write or fallback long after the user abandoned this request.
      begin_delivery()?;
-@@ -270,6 +268,74 @@ pub(crate) fn is_wsl_session() -> bool {
-     false
+@@ -279,6 +277,74 @@ fn copy_to_clipboard_with<W, O, N, C>(
+     }
  }
  
 +#[cfg(target_os = "android")]
