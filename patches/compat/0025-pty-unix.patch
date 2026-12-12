@@ -1,0 +1,81 @@
+diff --git a/codex-rs/utils/pty/src/pty.rs b/codex-rs/utils/pty/src/pty.rs
+index 47d330e..9665bb3 100644
+--- a/codex-rs/utils/pty/src/pty.rs
++++ b/codex-rs/utils/pty/src/pty.rs
+@@ -137,7 +137,45 @@ pub async fn spawn_process(
+     size: TerminalSize,
+     inherited_fds: ChildFds<'_>,
+ ) -> Result<SpawnedProcess> {
+-    let program = program.as_ref();
++    spawn_process_inner(program.as_ref(), args, cwd, env, arg0, size, inherited_fds, false).await
++}
++
++#[cfg(target_os = "android")]
++pub async fn spawn_process_with_network_restriction(
++    program: impl AsRef<OsStr>,
++    args: &[String],
++    cwd: &Path,
++    env: &HashMap<String, String>,
++    arg0: &Option<String>,
++    size: TerminalSize,
++    inherited_fds: ChildFds<'_>,
++    restrict_network: bool,
++) -> Result<SpawnedProcess> {
++    spawn_process_inner(
++        program.as_ref(),
++        args,
++        cwd,
++        env,
++        arg0,
++        size,
++        inherited_fds,
++        restrict_network,
++    )
++    .await
++}
++
++async fn spawn_process_inner(
++    program: &OsStr,
++    args: &[String],
++    cwd: &Path,
++    env: &HashMap<String, String>,
++    arg0: &Option<String>,
++    size: TerminalSize,
++    inherited_fds: ChildFds<'_>,
++    restrict_network: bool,
++) -> Result<SpawnedProcess> {
++    #[cfg(not(unix))]
++    let _ = restrict_network;
+     if program.is_empty() {
+         anyhow::bail!("missing program for PTY spawn");
+     }
+@@ -154,6 +192,7 @@ pub async fn spawn_process(
+             arg0.as_deref(),
+             size,
+             inherited_fds,
++            restrict_network,
+         )
+         .await
+     }
+@@ -311,7 +350,10 @@ async fn spawn_process_unix(
+     arg0: Option<&str>,
+     size: TerminalSize,
+     descriptors: ChildFds<'_>,
++    restrict_network: bool,
+ ) -> Result<SpawnedProcess> {
++    #[cfg(not(target_os = "android"))]
++    let _ = restrict_network;
+     // Preserve the caller's argv[0] when looking up the executable on the child's PATH.
+     let arg0 = arg0.map(OsStr::new).unwrap_or(program);
+     let program = if descriptors.as_slice().is_empty() {
+@@ -383,6 +425,10 @@ async fn spawn_process_unix(
+                     configure_child_terminal()?;
+                     close_inherited_fds_except(&inherited_fds);
+                     make_fds_inheritable(&inherited_fds)?;
++                    #[cfg(target_os = "android")]
++                    if restrict_network {
++                        crate::android_net_seccomp::install_network_filter()?;
++                    }
+                     Ok(())
+                 });
+         }

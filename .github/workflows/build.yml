@@ -9,7 +9,7 @@ name: build
 #   rusty_v8 -- only when it is not: rusty-v8.yml builds and publishes it.
 #   tests   -- static checks (shell syntax, patch hygiene), the offline installer
 #              scenarios and the release logic; the only job a pull request runs
-#              besides resolve.
+#              besides resolve and check_patches.
 #   bionic  -- ARM64 runner + pinned termux-docker. Builds from source with the
 #              patches in patches/, then executes the result in Bionic.
 #   release -- the only job with write permission; publishes the tarball.
@@ -161,6 +161,23 @@ jobs:
           for p in patches/*.patch patches/compat/*.patch; do
             grep -q '^diff --git a/' "$p" || { echo "::error::$p is not a git diff"; exit 1; }
           done
+
+  check_patches:
+    if: github.event_name == 'pull_request'
+    needs: resolve
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Apply Android patches to the resolved upstream release
+        env:
+          VERSION: ${{ needs.resolve.outputs.version }}
+        run: |
+          set -euo pipefail
+          tag="$(jq -r .tag_prefix versions.json)$VERSION"
+          git clone --depth 1 --branch "$tag" "https://github.com/$(jq -r .upstream versions.json).git" "$RUNNER_TEMP/codex"
+          bash scripts/apply-patches.sh "$RUNNER_TEMP/codex"
 
   rusty_v8:
     needs: resolve
