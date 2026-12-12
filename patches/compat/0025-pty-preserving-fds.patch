@@ -1,0 +1,125 @@
+diff --git a/codex-rs/utils/pty/src/pty.rs b/codex-rs/utils/pty/src/pty.rs
+index 8b46fdd..7efc533 100644
+--- a/codex-rs/utils/pty/src/pty.rs
++++ b/codex-rs/utils/pty/src/pty.rs
+@@ -156,7 +156,45 @@ pub async fn spawn_process(
+     size: TerminalSize,
+     inherited_fds: ChildFds<'_>,
+ ) -> Result<SpawnedProcess> {
+-    let program = program.as_ref();
++    spawn_process_inner(program.as_ref(), args, cwd, env, arg0, size, inherited_fds, false).await
++}
++
++#[cfg(target_os = "android")]
++pub async fn spawn_process_with_network_restriction(
++    program: impl AsRef<OsStr>,
++    args: &[String],
++    cwd: &Path,
++    env: &HashMap<String, String>,
++    arg0: &Option<String>,
++    size: TerminalSize,
++    inherited_fds: ChildFds<'_>,
++    restrict_network: bool,
++) -> Result<SpawnedProcess> {
++    spawn_process_inner(
++        program.as_ref(),
++        args,
++        cwd,
++        env,
++        arg0,
++        size,
++        inherited_fds,
++        restrict_network,
++    )
++    .await
++}
++
++async fn spawn_process_inner(
++    program: &OsStr,
++    args: &[String],
++    cwd: &Path,
++    env: &HashMap<String, String>,
++    arg0: &Option<String>,
++    size: TerminalSize,
++    inherited_fds: ChildFds<'_>,
++    restrict_network: bool,
++) -> Result<SpawnedProcess> {
++    #[cfg(not(target_os = "android"))]
++    let _ = restrict_network;
+     if program.is_empty() {
+         anyhow::bail!("missing program for PTY spawn");
+     }
+@@ -178,15 +216,35 @@ pub async fn spawn_process(
+         && cwd.is_dir()
+     {
+         // Keep portable-pty's PATH and missing-cwd behavior for ordinary launches.
+-        return spawn_process_preserving_fds(program, args, cwd, env, arg0, size, inherited_fds)
+-            .await;
++        return spawn_process_preserving_fds(
++            program,
++            args,
++            cwd,
++            env,
++            arg0,
++            size,
++            inherited_fds,
++            false,
++        )
++        .await;
+     }
+     #[cfg(unix)]
+-    if arg0.is_some() || !inherited_fds.as_slice().is_empty() {
+-        // portable-pty resolves argv[0] as the executable. Only a native spawn
+-        // can pass a dispatch name while executing the configured program.
+-        return spawn_process_preserving_fds(program, args, cwd, env, arg0, size, inherited_fds)
+-            .await;
++    if arg0.is_some()
++        || !inherited_fds.as_slice().is_empty()
++        || (cfg!(target_os = "android") && restrict_network)
++    {
++        // portable-pty resolves argv[0] as the executable and exposes no pre_exec hook.
++        return spawn_process_preserving_fds(
++            program,
++            args,
++            cwd,
++            env,
++            arg0,
++            size,
++            inherited_fds,
++            restrict_network,
++        )
++        .await;
+     }
+ 
+     spawn_process_portable(program, args, cwd, env, size).await
+@@ -379,11 +437,16 @@ async fn spawn_process_preserving_fds(
+     arg0: Option<&str>,
+     size: TerminalSize,
+     descriptors: ChildFds<'_>,
++    restrict_network: bool,
+ ) -> Result<SpawnedProcess> {
+-    // A distinct argv[0] needs a native spawn. Keep the lookup behavior that
+-    // portable-pty supplies for launches without extra descriptors.
++    #[cfg(not(target_os = "android"))]
++    let _ = restrict_network;
++    // A distinct argv[0] (or Android seccomp pre_exec) needs a native spawn. Keep the lookup
++    // behavior that portable-pty supplies for launches without extra descriptors.
+     let resolved;
+-    let (program, cwd) = if arg0.is_some() && descriptors.as_slice().is_empty() {
++    let (program, cwd) = if (arg0.is_some() || (cfg!(target_os = "android") && restrict_network))
++        && descriptors.as_slice().is_empty()
++    {
+         resolved = portable_launch_paths(program, cwd, env)?;
+         (resolved.0.as_os_str(), resolved.1.as_path())
+     } else {
+@@ -466,6 +529,10 @@ async fn spawn_process_preserving_fds(
+                     configure_child_terminal()?;
+                     close_inherited_fds_except(&inherited_fds);
+                     make_fds_inheritable(&inherited_fds)?;
++                    #[cfg(target_os = "android")]
++                    if restrict_network {
++                        crate::android_net_seccomp::install_network_filter()?;
++                    }
+                     Ok(())
+                 });
+         }

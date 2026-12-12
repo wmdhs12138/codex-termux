@@ -8,12 +8,8 @@
 
 ```bash
 git clone --depth 1 --branch rust-v<新版本> https://github.com/openai/codex.git /tmp/x   # 手机上用 $TMPDIR
-cd x && for p in /path/to/codex-termux/patches/*.patch; do git apply --check "$p" && git apply "$p"; done
-if grep -Fxq '    launch: SandboxExecRequest,' codex-rs/core/src/sandboxing/mod.rs; then
-  p=/path/to/codex-termux/patches/compat/0025-android-network-policy-from-prepared-launch.patch
-  git apply --check "$p" && git apply "$p"
-fi
-grep '^v8 = ' codex-rs/Cargo.toml
+bash scripts/apply-patches.sh /tmp/x
+grep '^v8 = ' /tmp/x/codex-rs/Cargo.toml
 ```
 
 补丁打不上，就说明上游改了我们改过的文件：对着新版本重做那个补丁。`versions.json` 里的 `version` 是 `scripts/build.sh` 的默认版本，一般不用手改。

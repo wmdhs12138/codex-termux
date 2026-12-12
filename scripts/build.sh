@@ -50,17 +50,8 @@ echo "$TAG -> $UPSTREAM_SHA"
 echo "::endgroup::"
 
 echo "::group::Apply patches"
-shopt -s nullglob
-PATCHES=("$ROOT"/patches/*.patch)
-# Codex 0.172.0 moved the permission profile into a prepared launch request.
-if grep -Fxq '    launch: SandboxExecRequest,' "$SRC/codex-rs/core/src/sandboxing/mod.rs"; then
-  PATCHES+=("$ROOT/patches/compat/0025-android-network-policy-from-prepared-launch.patch")
-fi
-for p in "${PATCHES[@]}"; do
-  git -C "$SRC" apply --check "$p" || { echo "build: patch does not apply: $(basename "$p")" >&2; exit 1; }
-  git -C "$SRC" apply "$p"
-  echo "applied $(basename "$p")"
-done
+# shellcheck source=scripts/apply-patches.sh
+source "$ROOT/scripts/apply-patches.sh"
 echo "::endgroup::"
 
 echo "::group::Code Mode's V8 (rusty_v8 archive)"
