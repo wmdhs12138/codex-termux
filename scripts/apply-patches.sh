@@ -7,6 +7,14 @@ if [[ ${BASH_SOURCE[0]} == "$0" ]]; then
 fi
 shopt -s nullglob
 PATCHES=("$ROOT"/patches/*.patch)
+# Codex 0.178.0 includes this test dependency upstream. Keep the patch for older tags.
+if ! awk '
+  /^\[/ { in_dev = ($0 == "[dev-dependencies]") }
+  in_dev && /^futures[[:space:]]*=/ && /"async-await"/ { found = 1 }
+  END { exit !found }
+' "$SRC/codex-rs/code-mode-runtime/Cargo.toml"; then
+  PATCHES+=("$ROOT/patches/compat/0026-code-mode-runtime-futures-async-await-test-feature.patch")
+fi
 # Upstream unified Unix PTY launches in 0.176. Select by source layout for backports.
 if grep -Fxq 'async fn spawn_process_unix(' "$SRC/codex-rs/utils/pty/src/pty.rs"; then
   PATCHES+=("$ROOT/patches/compat/0025-pty-unix.patch")
